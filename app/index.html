@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<title>LoL Build Overlay</title>
+<style>
+  :root {
+    --abyss: rgba(14, 22, 33, var(--alpha, .94));
+    --panel: #152132;
+    --raised: #1b2a3f;
+    --line: #2a3a52;
+    --gold: #c9a45c;
+    --gold-pale: #efe3c2;
+    --text: #d8dee6;
+    --muted: #8592a3;
+    --q: #3fa7f5; --w: #43cf8f; --e: #f2b143; --r: #c86cf0;
+    --ok: #43cf8f; --bad: #ef6a6a;
+    font-family: Bahnschrift, "DIN Alternate", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: transparent; height: 100%; overflow: hidden; }
+  body { font-size: 12.5px; line-height: 1.4; color: var(--text); user-select: none; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+  .shell { height: 100%; display: flex; flex-direction: column; background: var(--abyss); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; position: relative; }
+
+  /* ---------- Kopf mit Splash-Art ---------- */
+  .banner { position: relative; height: 132px; flex: none; -webkit-app-region: drag; overflow: hidden; }
+  .banner .art { position: absolute; inset: 0; background-size: cover; background-position: center 22%; opacity: .9; transition: opacity .3s; }
+  .banner::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(14,22,33,.25) 0%, rgba(14,22,33,.15) 35%, rgba(14,22,33,.96) 100%), linear-gradient(90deg, rgba(14,22,33,.75), transparent 70%); }
+  .banner .content { position: absolute; left: 14px; right: 12px; bottom: 10px; z-index: 1; }
+  .champ-name { font-size: 34px; font-weight: 700; font-stretch: condensed; letter-spacing: .5px; color: var(--gold-pale); line-height: 1; text-shadow: 0 2px 8px rgba(0,0,0,.6); }
+  .champ-meta { display: flex; gap: 10px; align-items: baseline; margin-top: 4px; color: var(--text); font-size: 12px; }
+  .champ-meta b { color: var(--gold-pale); font-weight: 600; font-size: 14px; }
+  .topline { position: absolute; top: 8px; left: 10px; right: 8px; display: flex; align-items: center; gap: 6px; z-index: 2; }
+  .status { display: inline-flex; align-items: center; gap: 6px; background: rgba(14,22,33,.75); border: 1px solid var(--line); border-radius: 20px; padding: 2px 9px 2px 7px; font-size: 11px; color: var(--muted); }
+  .status i { width: 7px; height: 7px; border-radius: 50%; background: #56627a; }
+  .status.on { color: var(--gold-pale); } .status.on i { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+  .ctrl { margin-left: auto; display: flex; gap: 2px; -webkit-app-region: no-drag; }
+  .ctrl button { width: 26px; height: 26px; border-radius: 6px; background: rgba(14,22,33,.6); border: 1px solid transparent; color: var(--muted); font-size: 13px; }
+  .ctrl button:hover { border-color: var(--line); color: var(--gold-pale); }
+  .ctrl button.on { background: var(--gold); color: #1a1406; }
+
+  /* ---------- Suche / Rollen ---------- */
+  .bar { display: flex; gap: 6px; padding: 8px 12px 0; -webkit-app-region: no-drag; align-items: center; }
+  .search { flex: 1; min-width: 0; position: relative; }
+  .search input { width: 100%; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 7px; font: inherit; padding: 5px 9px; outline: none; }
+  .search input::placeholder { color: var(--muted); }
+  .results { position: absolute; left: 0; right: 0; top: 32px; max-height: 300px; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 7px; z-index: 20; display: none; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+  .results div { display: flex; align-items: center; gap: 8px; padding: 5px 8px; cursor: pointer; }
+  .results div.sel, .results div:hover { background: var(--raised); }
+  .results img { width: 24px; height: 24px; border-radius: 50%; }
+  .results small { margin-left: auto; color: var(--muted); }
+  .seg { display: flex; background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 2px; }
+  .seg button { background: none; border: 0; border-radius: 5px; padding: 3px 8px; color: var(--muted); font-size: 11.5px; }
+  .seg button.on { background: var(--raised); color: var(--gold-pale); box-shadow: inset 0 -2px 0 var(--gold); }
+
+  /* ---------- Tabs ---------- */
+  .tabs { display: flex; gap: 18px; padding: 8px 14px 0; border-bottom: 1px solid var(--line); -webkit-app-region: no-drag; }
+  .tabs button { background: none; border: 0; padding: 4px 0 7px; color: var(--muted); font-size: 13px; position: relative; }
+  .tabs button.on { color: var(--gold-pale); }
+  .tabs button.on::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--gold); }
+
+  main { flex: 1; overflow-y: auto; padding: 10px 14px 14px; -webkit-app-region: no-drag; }
+  main::-webkit-scrollbar { width: 6px; } main::-webkit-scrollbar-thumb { background: var(--line); border-radius: 3px; }
+  .blk { margin-bottom: 12px; }
+  .blk h3 { font-size: 12px; font-weight: 600; color: var(--gold); margin-bottom: 5px; display: flex; align-items: baseline; gap: 8px; }
+  .blk h3 span { color: var(--muted); font-weight: 400; font-size: 11px; margin-left: auto; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .sep { color: var(--muted); font-size: 12px; }
+
+  /* Item- und Runen-Icons */
+  .it { position: relative; width: 38px; height: 38px; border-radius: 6px; border: 1px solid var(--line); background: #0b111a; overflow: visible; flex: none; }
+  .it img { width: 100%; height: 100%; border-radius: 5px; display: block; }
+  .it.sm { width: 30px; height: 30px; }
+  .it.lg { width: 46px; height: 46px; border-color: rgba(201,164,92,.55); }
+  .it .cnt { position: absolute; right: -3px; bottom: -3px; background: var(--abyss); border: 1px solid var(--line); border-radius: 4px; font-size: 10px; padding: 0 3px; }
+  .names { font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .rune-col { display: flex; flex-direction: column; gap: 6px; }
+  .runes { display: grid; grid-template-columns: 1.15fr 1fr; gap: 10px; }
+  .rune { display: flex; align-items: center; gap: 8px; }
+  .rune img { width: 30px; height: 30px; border-radius: 50%; background: #0b111a; }
+  .rune.key img { width: 46px; height: 46px; box-shadow: 0 0 0 2px var(--gold); }
+  .rune span { font-size: 12px; }
+  .tree { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 6px; margin-bottom: 2px; }
+  .tree img { width: 16px; height: 16px; }
+
+  .k { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 5px; font-weight: 700; font-size: 12px; color: #0d1520; background: #94a0b2; font-stretch: condensed; }
+  .k.Q { background: var(--q); } .k.W { background: var(--w); } .k.E { background: var(--e); } .k.R { background: var(--r); }
+  .k.AA { background: var(--gold-pale); } .k.F { background: #f6d365; } .k.o { background: transparent; color: var(--muted); border: 1px solid var(--line); }
+  .grid { display: grid; grid-template-columns: 16px repeat(15, 1fr); gap: 2px; margin-top: 6px; font-size: 10px; }
+  .grid .h { color: var(--muted); text-align: center; }
+  .grid .c { height: 15px; border-radius: 3px; background: #0b111a; }
+  .grid .c.Q { background: var(--q); } .grid .c.W { background: var(--w); } .grid .c.E { background: var(--e); } .grid .c.R { background: var(--r); }
+  .grid .lab { font-weight: 700; font-size: 11px; display: grid; place-items: center; }
+
+  .combo { border-left: 2px solid var(--gold); padding: 4px 0 6px 10px; margin-bottom: 10px; }
+  .combo .t { display: flex; justify-content: space-between; color: var(--gold-pale); font-size: 12.5px; margin-bottom: 5px; }
+  .combo .t small { color: var(--muted); }
+  .combo .s { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; }
+  .combo .d { color: var(--muted); font-size: 11.5px; margin-top: 4px; }
+  .note { color: var(--muted); font-size: 12px; }
+  a { color: var(--gold); text-decoration: underline; cursor: pointer; }
+
+  .actions { display: flex; gap: 8px; margin: 4px 0 10px; }
+  .btn { flex: 1; padding: 8px 10px; border-radius: 7px; border: 1px solid var(--gold); background: linear-gradient(180deg, #d8b56c, #a8843f); color: #1a1406; font-weight: 600; font-size: 12.5px; }
+  .btn.ghost { background: transparent; color: var(--gold-pale); border-color: var(--line); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .opt { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11.5px; }
+
+  .foot { flex: none; border-top: 1px solid var(--line); padding: 6px 12px; display: flex; gap: 8px; align-items: center; font-size: 10.5px; color: var(--muted); -webkit-app-region: no-drag; }
+  .foot .src { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .foot input[type=range] { width: 64px; accent-color: var(--gold); }
+  .foot button { background: none; border: 1px solid var(--line); border-radius: 5px; padding: 1px 7px; color: var(--muted); }
+
+  .upd { display: none; align-items: center; gap: 10px; margin: 8px 12px 0; padding: 7px 10px; border: 1px solid var(--gold); border-radius: 8px; background: rgba(201,164,92,.12); font-size: 12px; -webkit-app-region: no-drag; }
+  .upd.show { display: flex; }
+  .upd b { color: var(--gold-pale); }
+  .upd button { margin-left: auto; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--gold); background: linear-gradient(180deg, #d8b56c, #a8843f); color: #1a1406; font-weight: 600; font-size: 11.5px; }
+  .upd .bar2 { flex: 1; height: 6px; background: #0b111a; border-radius: 3px; overflow: hidden; }
+  .upd .bar2 i { display: block; height: 100%; background: var(--gold); width: 0; transition: width .2s; }
+  body.m-hud .upd { position: absolute; left: 0; right: 0; bottom: 6px; margin: 0 10px; z-index: 5; }
+  .toast { position: absolute; left: 50%; bottom: 44px; transform: translate(-50%, 10px); opacity: 0; background: var(--raised); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; font-size: 12px; transition: .2s; pointer-events: none; z-index: 30; white-space: nowrap; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .toast.ok { border-color: var(--ok); } .toast.bad { border-color: var(--bad); }
+
+  /* ---------- HUD (im Spiel) ---------- */
+  .hud { display: none; height: 100%; flex-direction: column; padding: 9px 11px; gap: 8px; -webkit-app-region: drag; }
+  body.m-hud .panelOnly { display: none !important; }
+  body.m-hud .hud { display: flex; }
+  .hud .r1 { display: flex; align-items: center; gap: 9px; }
+  .hud .face { width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--gold); }
+  .hud .nm { font-size: 16px; font-weight: 700; font-stretch: condensed; color: var(--gold-pale); line-height: 1.05; }
+  .hud .sub { font-size: 11px; color: var(--muted); }
+  .hud .next { margin-left: auto; text-align: right; }
+  .hud .next .k { min-width: 30px; height: 30px; font-size: 16px; }
+  .hud .next small { display: block; font-size: 10px; color: var(--muted); white-space: nowrap; }
+  .hud .ctrl { margin-left: 4px; }
+  .hud .path { display: flex; gap: 5px; align-items: center; }
+  .hud .path .it { width: 40px; height: 40px; }
+  .hud .path .it.own img { opacity: .3; filter: grayscale(1); }
+  .hud .path .it.own::after { content: "✓"; position: absolute; inset: 0; display: grid; place-items: center; color: var(--ok); font-size: 20px; font-weight: 700; }
+  .hud .path .it.nx { border: 2px solid var(--gold); box-shadow: 0 0 10px rgba(201,164,92,.8); animation: pulse 2.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 2px rgba(201,164,92,.3); } }
+  @media (prefers-reduced-motion: reduce) { .hud .path .it.nx { animation: none; } }
+  .hud .r3 { display: flex; align-items: center; gap: 6px; overflow: hidden; }
+  .hud .r3 .lbl { font-size: 11px; color: var(--muted); flex: none; }
+  .hud .r3 .s { display: flex; gap: 3px; align-items: center; flex-wrap: nowrap; overflow: hidden; }
+  .ct-hint { display: none; position: absolute; right: 8px; bottom: 6px; font-size: 10px; color: var(--muted); }
+  body.ct .ct-hint { display: block; }
+</style>
+</head>
+<body>
+<div class="shell" id="shell">
+  <!-- Panel -->
+  <div class="banner panelOnly">
+    <div class="art" id="art"></div>
+    <div class="topline">
+      <span class="status" id="status"><i></i><span id="statusText">Kein Client</span></span>
+      <div class="ctrl">
+        <button id="toHud" title="HUD-Ansicht (Strg+Shift+J)">▁</button>
+        <button id="ct" title="Durchklicken (Strg+Shift+K)">⇣</button>
+        <button id="hide" title="Ausblenden (Strg+Shift+L)">—</button>
+        <button id="close" title="Beenden">✕</button>
+      </div>
+    </div>
+    <div class="content">
+      <div class="champ-name" id="cname">…</div>
+      <div class="champ-meta" id="cmeta"></div>
+    </div>
+  </div>
+  <div class="bar panelOnly">
+    <div class="search"><input id="search" placeholder="Champion suchen" autocomplete="off"><div class="results" id="results"></div></div>
+    <div class="seg" id="roles"></div>
+  </div>
+  <div class="upd" id="upd"></div>
+  <div class="tabs panelOnly" id="tabs">
+    <button data-tab="build" class="on">Build</button>
+    <button data-tab="runes">Runen</button>
+    <button data-tab="combos">Combos</button>
+  </div>
+  <main class="panelOnly" id="main"></main>
+  <div class="foot panelOnly">
+    <span class="src" id="src"></span>
+    <input type="range" id="alpha" min="0.4" max="1" step="0.02" title="Deckkraft">
+    <button id="edit" title="builds.json öffnen">Bearbeiten</button>
+  </div>
+
+  <!-- HUD -->
+  <div class="hud" id="hud"></div>
+  <div class="toast" id="toast"></div>
+  <div class="ct-hint">Durchklicken aktiv · Strg+Shift+K</div>
+</div>
+
+<script>
+const DD = 'https://ddragon.leagueoflegends.com';
+const LANG = 'de_DE';
+const ROLE_DE = { top: 'Top', jungle: 'Jungle', mid: 'Mid', adc: 'ADC', support: 'Support' };
+const POS_MAP = { TOP: 'top', JUNGLE: 'jungle', MIDDLE: 'mid', BOTTOM: 'adc', UTILITY: 'support', top: 'top', jungle: 'jungle', middle: 'mid', bottom: 'adc', utility: 'support' };
+const DIFF_DE = { Easy: 'leicht', Average: 'mittel', Hard: 'schwer', Severe: 'sehr schwer' };
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const num = (n, d = 1) => n == null ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d });
+
+let builds = { champions: {} }, dd = null;
+let cur = { champ: null, role: null }, tab = 'build', mode = 'panel';
+let game = { state: 'offline' };
+let flashKey = localStorage.getItem('flashKey') || 'F';
+
+// ---------- Riot Data Dragon: deutsche Namen + Icons ----------
+async function j(u) { const r = await fetch(u); if (!r.ok) throw new Error(u); return r.json(); }
+async function loadDD(v) {
+  try {
+    const c = JSON.parse(localStorage.getItem('dd3') || 'null');
+    if (c && c.v === v) return c;
+    const [it, ru, su, ch] = await Promise.all(['item', 'runesReforged', 'summoner', 'champion'].map((f) => j(`${DD}/cdn/${v}/data/${LANG}/${f}.json`)));
+    const items = {}; for (const [id, x] of Object.entries(it.data)) items[id] = x.name;
+    const runes = {}; for (const t of ru) { runes[t.id] = { de: t.name, icon: t.icon }; for (const s of t.slots) for (const r of s.runes) runes[r.id] = { de: r.name, icon: r.icon }; }
+    const spells = {}; for (const [k, s] of Object.entries(su.data)) spells[k] = { de: s.name, img: s.image.full, num: parseInt(s.key) };
+    const champs = {}, byKey = {}; for (const [k, x] of Object.entries(ch.data)) { champs[k] = x.name; byKey[x.key] = k; }
+    const data = { v, items, runes, spells, champs, byKey };
+    localStorage.setItem('dd3', JSON.stringify(data)); return data;
+  } catch { return JSON.parse(localStorage.getItem('dd3') || 'null'); }
+}
+const ver = () => dd?.v || builds.ddragon;
+const cName = (id) => dd?.champs[id] || builds.champions[id]?.name || id;
+const iName = (it) => dd?.items[it.id] || it.name;
+const itemImg = (id) => `${DD}/cdn/${ver()}/img/item/${id}.png`;
+
+function item(it, size = '', extra = '') {
+  if (!it) return '';
+  return `<div class="it ${size} ${extra}" title="${esc(iName(it))}"><img src="${itemImg(it.id)}" alt="${esc(iName(it))}">${it.cnt > 1 ? `<span class="cnt">${it.cnt}</span>` : ''}</div>`;
+}
+const names = (arr) => `<div class="names">${arr.map((i) => esc(iName(i))).join(', ')}</div>`;
+function rune(r, key) {
+  if (!r) return '';
+  const x = dd?.runes[r.id];
+  return `<div class="rune ${key ? 'key' : ''}">${x ? `<img src="${DD}/cdn/img/${x.icon}" alt="">` : ''}<span>${esc(x?.de || r.name)}</span></div>`;
+}
+function spell(k) {
+  const s = dd?.spells[k];
+  return `<div class="it" title="${esc(s?.de || k)}">${s ? `<img src="${DD}/cdn/${ver()}/img/spell/${s.img}" alt="${esc(s.de)}">` : ''}</div>`;
+}
+function key(t) {
+  const cls = /^[QWER]$/.test(t) ? t : t === 'AA' ? 'AA' : t === 'Flash' ? 'F' : 'o';
+  const lbl = { AA: 'AA', PASSIVE: 'P', EAA: 'AA+', Flash: 'Flash' }[t] || t;
+  const tip = { AA: 'Auto-Angriff', PASSIVE: 'Passive', EAA: 'verstärkter Auto-Angriff' }[t] || t;
+  return `<span class="k ${cls}" title="${esc(tip)}">${esc(lbl)}</span>`;
+}
+const chevron = '<span class="sep">›</span>';
+// Startitems: gleiche Items zusammenfassen (2× Heiltrank)
+function grouped(list) { const m = []; for (const i of list || []) { const f = m.find((x) => x.id === i.id); f ? f.cnt++ : m.push({ ...i, cnt: 1 }); } return m; }
+
+function role() { const c = builds.champions[cur.champ]; return c?.roles?.[cur.role]; }
+
+// ---------- Panel ----------
+function renderHeader() {
+  const c = builds.champions[cur.champ]; if (!c) return;
+  $('art').style.backgroundImage = `url(${DD}/cdn/img/champion/splash/${cur.champ}_0.jpg)`;
+  $('cname').textContent = cName(cur.champ);
+  const b = role();
+  const p = (c.positions || []).find((x) => POS_MAP[x.name] === cur.role);
+  $('cmeta').innerHTML = b ? `<span>${ROLE_DE[cur.role]}${p ? ` (${p.percentage})` : ''}</span><span><b>${num(b.coreStats?.win)} %</b> Siegrate mit Kern-Build</span>` : '';
+  $('roles').innerHTML = Object.keys(c.roles).map((r) => `<button data-role="${r}" class="${r === cur.role ? 'on' : ''}">${ROLE_DE[r]}</button>`).join('');
+}
+
+function renderBuild(b) {
+  const sk = (b.skillPath || '').split('');
+  const rows = ['Q', 'W', 'E', 'R'].map((s) => `<div class="lab k ${s}" style="min-width:0;height:15px;font-size:10px">${s}</div>` +
+    Array.from({ length: 15 }, (_, i) => `<div class="c ${sk[i] === s ? s : ''}" title="Level ${i + 1}"></div>`).join('')).join('');
+  return `
+    <div class="blk"><h3>Beschwörerzauber<span>${num(b.spellsStats?.win)} % Siegrate</span></h3><div class="row">${(b.spells || []).map(spell).join('')}</div></div>
+    <div class="blk"><h3>Skill-Reihenfolge</h3>
+      <div class="row">${(b.skillMax || '').split('>').map((s) => key(s.trim())).join(chevron)}</div>
+      ${sk.length ? `<div class="grid"><div></div>${Array.from({ length: 15 }, (_, i) => `<div class="h">${i + 1}</div>`).join('')}${rows}</div>` : ''}
+    </div>
+    <div class="blk"><h3>Start</h3><div class="row">${grouped(b.start).map((i) => item(i)).join('')}</div>${names(grouped(b.start))}</div>
+    ${b.supportItem?.length ? `<div class="blk"><h3>Support-Item</h3><div class="row">${b.supportItem.map((i) => item(i)).join('<span class="sep">oder</span>')}</div>${names(b.supportItem)}</div>` : ''}
+    <div class="blk"><h3>Kern-Build<span>${num(b.coreStats?.win)} % · ${num(b.coreStats?.games, 0)} Spiele</span></h3>
+      <div class="row">${(b.core || []).map((i) => item(i, 'lg')).join(chevron)}</div>${names(b.core || [])}</div>
+    <div class="blk"><h3>Stiefel</h3><div class="row">${item(b.boots)}</div>${b.boots ? names([b.boots]) : ''}</div>
+    ${b.situational?.length ? `<div class="blk"><h3>Danach, je nach Spiel</h3><div class="row">${b.situational.map((i) => item(i, 'sm')).join('')}</div>${names(b.situational)}</div>` : ''}`;
+}
+
+function runePage(b) {
+  const r = b.runes || {};
+  if (!r.keystone || !r.primaryStyleId || !r.shardIds?.length) return null;
+  return {
+    name: `Overlay: ${cName(cur.champ)} ${ROLE_DE[cur.role]}`.slice(0, 25),
+    primaryStyleId: r.primaryStyleId, subStyleId: r.subStyleId,
+    selectedPerkIds: [r.keystone.id, ...r.primary.map((x) => x.id), ...r.secondary.map((x) => x.id), ...r.shardIds]
+  };
+}
+function renderRunes(b) {
+  const r = b.runes || {};
+  const tree = (id, name) => { const x = dd?.runes[id]; return `<div class="tree">${x ? `<img src="${DD}/cdn/img/${x.icon}" alt="">` : ''}${esc(x?.de || name || '')}</div>`; };
+  const inSelect = game.state === 'champselect';
+  return `
+    <div class="actions">
+      <button class="btn" id="impRunes" ${runePage(b) ? '' : 'disabled'}>Runen übernehmen</button>
+      <button class="btn ghost" id="impSpells" ${inSelect ? '' : 'disabled title="Nur in der Champ-Auswahl"'}>Zauber übernehmen</button>
+    </div>
+    <div class="opt" style="margin-bottom:12px">Blitz auf Taste
+      <div class="seg" id="flashSeg"><button data-f="D" class="${flashKey === 'D' ? 'on' : ''}">D</button><button data-f="F" class="${flashKey === 'F' ? 'on' : ''}">F</button></div>
+      <span style="margin-left:auto">${num(r.win)} % Siegrate · ${num(r.pick)} % Pick</span>
+    </div>
+    <div class="runes">
+      <div class="rune-col">${tree(r.primaryStyleId, r.primaryStyle)}${rune(r.keystone, true)}${(r.primary || []).map((x) => rune(x)).join('')}</div>
+      <div class="rune-col">${tree(r.subStyleId, r.subStyle)}${(r.secondary || []).map((x) => rune(x)).join('')}
+        <div class="tree" style="margin-top:8px">Shards</div>${(r.shards || []).map((s) => `<div class="note">${esc(s)}</div>`).join('')}</div>
+    </div>`;
+}
+function renderCombos() {
+  const c = builds.champions[cur.champ]?.combos;
+  const slug = c?.slug || cur.champ.toLowerCase();
+  const link = `<a data-url="https://mobalytics.gg/lol/champions/${slug}/combos">Alle Combos auf Mobalytics öffnen</a>`;
+  if (!c?.list?.length) return `<p class="note">Für ${esc(cName(cur.champ))} sind noch keine Combos geladen.</p><p class="note" style="margin-top:6px">${link}</p>`;
+  return c.list.map((x) => `<div class="combo"><div class="t"><span>${esc(x.name)}</span><small>${esc(DIFF_DE[x.diff] || x.diff)}</small></div>
+    <div class="s">${x.seq.map(key).join(chevron)}</div>${x.desc ? `<div class="d">${esc(x.desc)}</div>` : ''}</div>`).join('') + `<p class="note">Quelle: Mobalytics · ${link}</p>`;
+}
+function renderMain() {
+  const b = role();
+  if (!b) { $('main').innerHTML = `<p class="note">${esc(builds.error || 'Champion wählen.')}</p>`; return; }
+  $('main').innerHTML = tab === 'build' ? renderBuild(b) : tab === 'runes' ? renderRunes(b) : renderCombos();
+  [...$('tabs').children].forEach((t) => t.classList.toggle('on', t.dataset.tab === tab));
+}
+
+// ---------- HUD ----------
+function nextSkill(b) {
+  const lv = game.abilities || {}; const spent = ['Q', 'W', 'E', 'R'].reduce((a, k) => a + (lv[k] || 0), 0);
+  const level = game.level || 1;
+  if (spent >= level) return null; // kein Punkt frei
+  const path = (b.skillPath || '').split('');
+  if (spent < path.length) return { k: path[spent], lvl: spent + 1 };
+  const max = (b.skillMax || '').split('>').map((s) => s.trim());
+  if ([6, 11, 16].includes(spent + 1) && (lv.R || 0) < 3) return { k: 'R', lvl: spent + 1 };
+  const k = max.find((s) => (lv[s] || 0) < 5); return k ? { k, lvl: spent + 1 } : null;
+}
+function renderHud() {
+  const b = role(); const c = builds.champions[cur.champ];
+  if (!b || !c) { $('hud').innerHTML = '<p class="note">Kein Build</p>'; return; }
+  const owned = new Set(game.items || []);
+  const list = [...(b.core || []), ...(b.situational || []).slice(0, 2)];
+  const nxIdx = list.findIndex((i) => !owned.has(String(i.id)));
+  const ns = game.state === 'ingame' ? nextSkill(b) : null;
+  const combo = c.combos?.list?.[0];
+  $('hud').innerHTML = `
+    <div class="r1">
+      <img class="face" src="${DD}/cdn/${ver()}/img/champion/${cur.champ}.png" alt="">
+      <div><div class="nm">${esc(cName(cur.champ))}</div><div class="sub">${ROLE_DE[cur.role]}${game.level ? ` · Level ${game.level}` : ''}</div></div>
+      <div class="next">${ns ? `${key(ns.k)}<small>nächster Skill</small>` : `<small>${game.state === 'ingame' ? 'kein Skillpunkt frei' : 'wartet aufs Spiel'}</small>`}</div>
+      <div class="ctrl"><button id="toPanel" title="Panel (Strg+Shift+J)">▢</button><button id="hide2" title="Ausblenden">—</button></div>
+    </div>
+    <div class="path">${list.map((i, n) => item(i, '', owned.has(String(i.id)) ? 'own' : n === nxIdx ? 'nx' : '')).join('')}</div>
+    <div class="r3">${combo ? `<span class="lbl">Combo</span><div class="s">${combo.seq.map(key).join('')}</div>` : `<span class="lbl">Keine Combo geladen</span>`}</div>`;
+}
+
+function render() {
+  const c = builds.champions[cur.champ];
+  if (c) { const rs = Object.keys(c.roles); if (!rs.includes(cur.role)) cur.role = rs.includes(c.main) ? c.main : rs[0]; }
+  if (mode === 'panel') { renderHeader(); renderMain(); } else renderHud();
+}
+
+function select(id, r) {
+  const k = Object.keys(builds.champions).find((x) => x.toLowerCase() === String(id || '').toLowerCase());
+  if (!k) return false;
+  if (k !== cur.champ || (r && r !== cur.role)) { cur.champ = k; cur.role = r || null; localStorage.setItem('last', k); render(); }
+  return true;
+}
+
+// ---------- Status vom Spiel / Client ----------
+function setStatus(on, text) { $('status').classList.toggle('on', on); $('statusText').textContent = text; }
+function onGame(m) {
+  const prev = game.state; game = m;
+  if (m.state === 'ingame') {
+    setStatus(true, 'Im Spiel');
+    select(m.champion, POS_MAP[m.position]);
+    if (prev !== 'ingame') setMode('hud'); else if (mode === 'hud') renderHud();
+  } else if (m.state === 'champselect') {
+    setStatus(true, 'Champ-Auswahl');
+    if (prev !== 'champselect') setMode('panel');
+    const id = dd?.byKey?.[m.championId];
+    if (id) select(id, POS_MAP[m.position]);
+    if (tab === 'runes') renderMain();
+  } else {
+    setStatus(m.state === 'client', m.state === 'client' ? 'Client offen' : 'Kein Client');
+    if (prev === 'ingame') setMode('panel');
+  }
+}
+function setMode(m) { window.overlay.setMode(m); }
+window.overlay.onMode((m) => { mode = m; document.body.classList.toggle('m-hud', m === 'hud'); render(); });
+
+// ---------- Suche ----------
+let hits = [], hi = 0;
+const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
+function search(q) {
+  const n = norm(q);
+  if (!n) { $('results').style.display = 'none'; return; }
+  hits = Object.keys(builds.champions).filter((id) => norm(cName(id)).includes(n) || norm(id).includes(n))
+    .sort((a, b) => norm(cName(a)).indexOf(n) - norm(cName(b)).indexOf(n)).slice(0, 12);
+  hi = 0;
+  $('results').innerHTML = hits.map((id, i) => `<div data-id="${id}" class="${i ? '' : 'sel'}"><img src="${DD}/cdn/${ver()}/img/champion/${id}.png" alt="">${esc(cName(id))}<small>${Object.keys(builds.champions[id].roles).map((r) => ROLE_DE[r]).join(', ')}</small></div>`).join('');
+  $('results').style.display = hits.length ? 'block' : 'none';
+}
+function pick(id) { select(id); $('search').value = ''; search(''); $('search').blur(); }
+$('search').oninput = (e) => search(e.target.value);
+$('search').onkeydown = (e) => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { hi = (hi + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % hits.length; [...$('results').children].forEach((d, i) => d.classList.toggle('sel', i === hi)); e.preventDefault(); }
+  else if (e.key === 'Enter' && hits[hi]) pick(hits[hi]);
+  else if (e.key === 'Escape') { e.target.value = ''; search(''); }
+};
+$('results').onclick = (e) => { const d = e.target.closest('[data-id]'); if (d) pick(d.dataset.id); };
+$('roles').onclick = (e) => { const b = e.target.closest('[data-role]'); if (b) { cur.role = b.dataset.role; render(); } };
+$('tabs').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; renderMain(); } };
+
+let toastT;
+function toast(msg, ok) { const t = $('toast'); t.textContent = msg; t.className = `toast show ${ok ? 'ok' : 'bad'}`; clearTimeout(toastT); toastT = setTimeout(() => (t.className = 'toast'), 2600); }
+$('main').onclick = async (e) => {
+  const a = e.target.closest('[data-url]'); if (a) return window.overlay.openUrl(a.dataset.url);
+  const f = e.target.closest('[data-f]'); if (f) { flashKey = f.dataset.f; localStorage.setItem('flashKey', flashKey); return renderMain(); }
+  if (e.target.id === 'impRunes') { const r = await window.overlay.importRunes(runePage(role())); toast(r.msg, r.ok); }
+  if (e.target.id === 'impSpells') {
+    let sp = (role().spells || []).map((k) => dd?.spells[k]?.num).filter(Boolean);
+    const fl = dd?.spells.SummonerFlash?.num;
+    if (sp.includes(fl)) { const other = sp.find((x) => x !== fl); sp = flashKey === 'D' ? [fl, other] : [other, fl]; }
+    const r = await window.overlay.setSpells(sp[0], sp[1]); toast(r.msg, r.ok);
+  }
+};
+$('hud').onclick = (e) => { if (e.target.id === 'toPanel') setMode('panel'); if (e.target.id === 'hide2') window.overlay.hide(); };
+$('toHud').onclick = () => setMode('hud');
+$('ct').onclick = () => window.overlay.setClickThrough(true);
+$('hide').onclick = () => window.overlay.hide();
+$('close').onclick = () => window.overlay.quit();
+$('edit').onclick = () => window.overlay.openBuilds();
+$('alpha').oninput = (e) => { document.documentElement.style.setProperty('--alpha', e.target.value); localStorage.setItem('alpha', e.target.value); };
+window.overlay.onToggleMode(() => setMode(mode === 'hud' ? 'panel' : 'hud'));
+window.overlay.onNav((d) => { const c = builds.champions[cur.champ]; if (!c) return; const rs = Object.keys(c.roles); cur.role = rs[(rs.indexOf(cur.role) + d + rs.length) % rs.length]; render(); });
+window.overlay.onClickThrough((on) => { document.body.classList.toggle('ct', on); $('ct').classList.toggle('on', on); });
+let ready = false, pending = null;
+// ---------- Updates ----------
+window.overlay.onUpdate((u) => {
+  const el = $('upd');
+  if (u.state === 'available') { el.innerHTML = `<span>Update <b>${esc(u.version)}</b> ist da</span><button id="doUpd">Jetzt aktualisieren</button>`; el.classList.add('show'); }
+  else if (u.state === 'downloading') { el.innerHTML = `<span>Lädt ${u.pct} %</span><div class="bar2"><i style="width:${u.pct}%"></i></div>`; el.classList.add('show'); }
+  else if (u.state === 'installing') { el.innerHTML = '<span>Wird installiert, die App startet gleich neu …</span>'; el.classList.add('show'); }
+  else if (u.state === 'none') toast(`Du hast die neueste Version (${u.version})`, true);
+  else if (u.state === 'error') toast(u.msg, false);
+});
+$('upd').onclick = async (e) => { if (e.target.id === 'doUpd') { const r = await window.overlay.installUpdate(); if (!r.ok) toast(r.msg, false); } };
+window.overlay.onBuildsUpdated(async (patch) => {
+  builds = await window.overlay.getBuilds(); dd = await loadDD(builds.ddragon);
+  $('src').textContent = builds.source || ''; render(); toast(`Builds auf Patch ${patch} aktualisiert`, true);
+});
+window.overlay.onGame((m) => { if (ready) onGame(m); else pending = m; });
+
+(async function init() {
+  const a = localStorage.getItem('alpha') || '0.94';
+  $('alpha').value = a; document.documentElement.style.setProperty('--alpha', a);
+  builds = await window.overlay.getBuilds();
+  const appV = await window.overlay.appVersion();
+  $('src').textContent = `v${appV} · ${builds.source || ''}`; $('src').title = builds.source || '';
+  dd = await loadDD(builds.ddragon);
+  if (!select(localStorage.getItem('last') || 'Nami')) select(Object.keys(builds.champions)[0]);
+  render();
+  ready = true; if (pending) onGame(pending);
+})();
+</script>
+</body>
+</html>

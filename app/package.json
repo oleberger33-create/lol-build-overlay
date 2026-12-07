@@ -1,0 +1,58 @@
+{
+  "name": "lol-build-overlay",
+  "productName": "LoL Build Overlay",
+  "version": "1.2.0",
+  "description": "LoL Build Overlay",
+  "main": "main.js",
+  "author": "Ole",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "build:win": "electron-packager . \"LoL Support Overlay\" --platform=win32 --arch=x64 --out=dist --overwrite --asar --ignore=^/dist",
+    "dist": "electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "@electron/packager": "^18.3.0",
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8",
+    "pe-library": "^1.0.1",
+    "resedit": "^2.0.3"
+  },
+  "build": {
+    "appId": "de.ole.lolbuildoverlay",
+    "productName": "LoL Build Overlay",
+    "files": [
+      "main.js",
+      "preload.js",
+      "lcu.js",
+      "index.html",
+      "builds.json",
+      "icon.png"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "icon.ico",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "LoL Build Overlay",
+      "installerIcon": "icon.ico",
+      "uninstallerIcon": "icon.ico",
+      "installerLanguages": [
+        "de_DE"
+      ],
+      "language": "1031",
+      "runAfterFinish": true,
+      "artifactName": "LoL-Build-Overlay-Setup-${version}.exe",
+      "uninstallDisplayName": "LoL Build Overlay"
+    }
+  }
+}
