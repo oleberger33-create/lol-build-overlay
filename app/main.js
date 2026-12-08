@@ -22,7 +22,7 @@ const ICON = path.join(__dirname, process.platform === 'win32' ? 'icon.ico' : 'i
 let saved = {};
 try { saved = JSON.parse(fs.readFileSync(statePath(), 'utf8')); } catch {}
 let mode = 'panel';
-const SIZES = { panel: { w: 400, h: 720 }, hud: { w: 380, h: 168 } };
+const SIZES = { panel: { w: 400, h: 720 }, hud: { w: 380, h: 250 } };
 function saveBounds() {
   if (!win) return;
   saved[mode] = win.getBounds();
@@ -33,7 +33,8 @@ function applyMode(m) {
   saveBounds();
   mode = m; win.__init = true;
   const wa = screen.getPrimaryDisplay().workArea;
-  const b = saved[m] || {
+  const keep = saved[m] && saved[m].height >= SIZES[m].h - 10 ? saved[m] : (saved[m] ? { ...saved[m], height: SIZES[m].h } : null);
+  const b = keep || {
     width: SIZES[m].w, height: SIZES[m].h,
     x: wa.x + wa.width - SIZES[m].w - 20,
     y: m === 'hud' ? wa.y + 60 : wa.y + 60
@@ -123,13 +124,25 @@ async function pollLive() {
     return [rid, (x.summonerName || '').toLowerCase(), (x.riotIdGameName || '').toLowerCase()].some((n) => n && (n === meName || meName.startsWith(n + '#')));
   });
   if (!me) return null;
+  // Spielzeit + Ziel-Ereignisse (für alle Spieler sichtbare Ansagen)
+  const stats = await getLive('/liveclientdata/gamestats');
+  const ev = await getLive('/liveclientdata/eventdata');
+  const teams = {};
+  for (const p of list) for (const n of [p.riotIdGameName, p.summonerName, (p.riotId || '').split('#')[0]]) if (n) teams[n] = p.team;
+  const events = (ev?.Events || []).filter((e) => /^(DragonKill|BaronKill|HeraldKill|HordeKill|GameStart)$/.test(e.EventName))
+    .map((e) => ({ n: e.EventName, t: e.EventTime, type: e.DragonType || '', team: teams[e.KillerName] || '' }));
   const raw = me.rawChampionName || '';
   return {
     champion: raw.includes('_') ? raw.split('_').pop() : me.championName,
     position: me.position || '',
     level: ap.level,
     abilities: Object.fromEntries(['Q', 'W', 'E', 'R'].map((k) => [k, ap.abilities?.[k]?.abilityLevel || 0])),
-    items: (me.items || []).map((i) => String(i.itemID))
+    items: (me.items || []).map((i) => String(i.itemID)),
+    team: me.team || '',
+    gameTime: stats?.gameTime || 0,
+    mapNumber: stats?.mapNumber || 0,
+    gameMode: stats?.gameMode || '',
+    events
   };
 }
 

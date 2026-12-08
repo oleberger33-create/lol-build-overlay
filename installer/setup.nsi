@@ -2,7 +2,7 @@ Unicode true
 !include "MUI2.nsh"
 !define APPNAME "LoL Build Overlay"
 !define EXE "LoL Build Overlay.exe"
-!define VERSION "1.3.0"
+!define VERSION "1.4.0"
 !define SRC "..\dist\LoL Build Overlay-win32-x64"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\LoLBuildOverlay"
 

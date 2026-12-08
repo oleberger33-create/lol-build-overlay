@@ -139,12 +139,35 @@
   .upd .bar2 { flex: 1; height: 6px; background: #0b111a; border-radius: 3px; overflow: hidden; }
   .upd .bar2 i { display: block; height: 100%; background: var(--gold); width: 0; transition: width .2s; }
   body.m-hud .upd { position: absolute; left: 0; right: 0; bottom: 6px; margin: 0 10px; z-index: 5; }
+  /* ---------- Ziel-Timer ---------- */
+  .timers { display: none; flex-direction: column; gap: 5px; padding: 8px 12px 2px; -webkit-app-region: no-drag; }
+  body.ingame .timers { display: flex; }
+  body.m-hud .timers { padding: 0 11px 9px; }
+  .tm { position: relative; display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 8px; height: 26px; padding: 0 8px; border-radius: 6px; background: #0f1824; border: 1px solid var(--line); overflow: hidden; transition: border-color .4s, background .4s, opacity .5s, transform .5s; }
+  .tm .fill { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, rgba(201,164,92,.08), rgba(201,164,92,.22)); transition: width 1s linear; z-index: 0; }
+  .tm > *:not(.fill) { position: relative; z-index: 1; }
+  .tm svg { width: 18px; height: 18px; }
+  .tm .lb { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tm .lb small { color: var(--muted); font-size: 10.5px; margin-left: 4px; }
+  .tm .cd { font-size: 15px; font-weight: 700; font-stretch: condensed; font-variant-numeric: tabular-nums; color: var(--gold-pale); }
+  .tm.soon { border-color: var(--gold); animation: soonPulse 1.6s ease-in-out infinite; }
+  .tm.soon .fill { background: linear-gradient(90deg, rgba(201,164,92,.18), rgba(201,164,92,.45)); }
+  .tm.up { border-color: var(--ok); background: rgba(67,207,143,.12); }
+  .tm.up .cd { color: var(--ok); }
+  .tm.buff .fill { background: linear-gradient(90deg, rgba(200,108,240,.12), rgba(200,108,240,.35)); }
+  .tm.buff.foe .fill { background: linear-gradient(90deg, rgba(239,106,106,.12), rgba(239,106,106,.35)); }
+  .tm.pop { animation: pop .9s ease-out; }
+  @keyframes pop { 0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(67,207,143,.7); } 30% { transform: scale(1.03); } 100% { transform: scale(1); box-shadow: 0 0 0 14px rgba(67,207,143,0); } }
+  .tm.enter { opacity: 0; transform: translateY(-6px); }
+  .tm.leave { opacity: 0; transform: translateX(14px); }
+  @keyframes soonPulse { 50% { box-shadow: 0 0 10px rgba(201,164,92,.55); } }
+  @media (prefers-reduced-motion: reduce) { .tm, .tm .fill { transition: none; } .tm.soon { animation: none; } }
   .toast { position: absolute; left: 50%; bottom: 44px; transform: translate(-50%, 10px); opacity: 0; background: var(--raised); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; font-size: 12px; transition: .2s; pointer-events: none; z-index: 30; white-space: nowrap; }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
   .toast.ok { border-color: var(--ok); } .toast.bad { border-color: var(--bad); }
 
   /* ---------- HUD (im Spiel) ---------- */
-  .hud { display: none; height: 100%; flex-direction: column; padding: 9px 11px; gap: 8px; -webkit-app-region: drag; }
+  .hud { display: none; flex: 1 1 auto; min-height: 0; flex-direction: column; padding: 9px 11px; gap: 8px; -webkit-app-region: drag; }
   body.m-hud .panelOnly { display: none !important; }
   body.m-hud .hud { display: flex; }
   .hud .r1 { display: flex; align-items: center; gap: 9px; }
@@ -208,6 +231,7 @@
 
   <!-- HUD -->
   <div class="hud" id="hud"></div>
+  <div class="timers" id="timers"></div>
   <div class="toast" id="toast"></div>
   <div class="ct-hint">Durchklicken aktiv · Strg+Shift+K</div>
 </div>
@@ -442,11 +466,86 @@ function select(id, r) {
   return true;
 }
 
+
+// ---------- Ziel-Timer (Drache, Leerenlarven, Herold, Baron, Elder, Buffs) ----------
+// Zeiten laut Riot-Patchnotes (Stand Patch 26.21, in 26.22/26.23 unverändert):
+// Drache 5:00, danach 5:00 nach jedem Kill bis ein Team 4 hat; Elder 6:00 nach dem 4. Drachen und 6:00 nach jedem Elder-Kill;
+// Leerenlarven 8:00 (kein Respawn); Herold 15:00 (einmal); Baron 20:00; Baron-Buff 3:00; Elder-Buff 2:30.
+let sync = null; // { gameTime, at, events, team }
+const gameNow = () => sync ? sync.gameTime + (performance.now() - sync.at) / 1000 : 0;
+const fmt = (sec) => { sec = Math.max(0, Math.ceil(sec)); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; };
+const ICONS = {
+  drake: '<svg viewBox="0 0 24 24"><path fill="#f2b143" d="M12 2c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 3 3 5 1-1 1-4 1-9z"/></svg>',
+  elder: '<svg viewBox="0 0 24 24"><path fill="#cfe9ff" d="M12 2c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 3 3 5 1-1 1-4 1-9z"/></svg>',
+  grubs: '<svg viewBox="0 0 24 24"><g fill="#b07cf0"><circle cx="6" cy="14" r="3.5"/><circle cx="12" cy="9" r="3.5"/><circle cx="18" cy="14" r="3.5"/></g></svg>',
+  herald: '<svg viewBox="0 0 24 24"><path fill="#b07cf0" d="M12 3a8 8 0 0 1 8 8v7l-3-2-2 3-3-3-3 3-2-3-3 2v-7a8 8 0 0 1 8-8z"/><circle cx="12" cy="10" r="2.5" fill="#0e1621"/></svg>',
+  baron: '<svg viewBox="0 0 24 24"><path fill="#c86cf0" d="M12 3l3 5 6 1-4 4 1 7-6-3-6 3 1-7-4-4 6-1z"/></svg>'
+};
+function objectives() {
+  if (!sync) return [];
+  const t = gameNow(), ev = sync.events || [], out = [];
+  const drakes = ev.filter((e) => e.n === 'DragonKill' && !/elder/i.test(e.type));
+  const elders = ev.filter((e) => e.n === 'DragonKill' && /elder/i.test(e.type));
+  const count = {}; let fourth = null;
+  for (const d of drakes) { count[d.team] = (count[d.team] || 0) + 1; if (count[d.team] === 4 && fourth == null) fourth = d.t; }
+  // Drache / Elder
+  if (fourth == null) {
+    const last = drakes[drakes.length - 1];
+    out.push({ id: 'drake', icon: 'drake', name: 'Drache', from: last ? last.t : 0, at: last ? last.t + 300 : 300, sub: drakes.length ? `${drakes.length}. getötet` : '' });
+  } else {
+    const last = elders[elders.length - 1];
+    out.push({ id: 'elder', icon: 'elder', name: 'Elder-Drache', from: last ? last.t : fourth, at: (last ? last.t : fourth) + 360 });
+  }
+  // Leerenlarven + Herold (ohne Kill-Ereignis: 90 s nach Spawn ausblenden)
+  if (!ev.some((e) => e.n === 'HordeKill') && t < 480 + 90) out.push({ id: 'grubs', icon: 'grubs', name: 'Leerenlarven', from: 0, at: 480 });
+  if (!ev.some((e) => e.n === 'HeraldKill') && t < 900 + 90) out.push({ id: 'herald', icon: 'herald', name: 'Herold', from: 480, at: 900 });
+  // Baron (Respawn-Zeit steht nicht in Riots Notes -> nur erster Spawn)
+  const barons = ev.filter((e) => e.n === 'BaronKill');
+  if (!barons.length) out.push({ id: 'baron', icon: 'baron', name: 'Baron', from: 900, at: 1200 });
+  // Buffs
+  const lb = barons[barons.length - 1];
+  if (lb && t < lb.t + 180) out.push({ id: 'bbuff', icon: 'baron', name: `Baron-Buff`, sub: lb.team === sync.team ? 'dein Team' : lb.team ? 'Gegner' : '', buff: true, foe: lb.team && lb.team !== sync.team, from: lb.t, at: lb.t + 180 });
+  const le = elders[elders.length - 1];
+  if (le && t < le.t + 150) out.push({ id: 'ebuff', icon: 'elder', name: 'Elder-Buff', sub: le.team === sync.team ? 'dein Team' : le.team ? 'Gegner' : '', buff: true, foe: le.team && le.team !== sync.team, from: le.t, at: le.t + 150 });
+  return out.sort((a, b) => (b.buff ? 1 : 0) - (a.buff ? 1 : 0) || a.at - b.at).slice(0, 3);
+}
+const tmNodes = new Map();
+function tickTimers() {
+  const box = $('timers');
+  const list = (game.state === 'ingame' && (!game.mapNumber || game.mapNumber === 11)) ? objectives() : [];
+  const t = gameNow(), seen = new Set();
+  for (const o of list) {
+    seen.add(o.id);
+    let el = tmNodes.get(o.id);
+    if (!el) {
+      el = document.createElement('div'); el.className = 'tm enter';
+      el.innerHTML = `<i class="fill"></i>${ICONS[o.icon]}<span class="lb"></span><span class="cd"></span>`;
+      box.appendChild(el); tmNodes.set(o.id, el);
+      requestAnimationFrame(() => el.classList.remove('enter'));
+    }
+    const left = o.at - t, span = Math.max(1, o.at - o.from);
+    const up = !o.buff && left <= 0;
+    el.classList.toggle('soon', !o.buff && left > 0 && left <= 60);
+    if (up && !el.classList.contains('up')) { el.classList.add('pop'); setTimeout(() => el.classList.remove('pop'), 950); }
+    el.classList.toggle('up', up);
+    el.classList.toggle('buff', !!o.buff); el.classList.toggle('foe', !!o.foe);
+    el.querySelector('.lb').innerHTML = `${esc(o.name)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}`;
+    el.querySelector('.cd').textContent = up ? 'ist da' : fmt(left);
+    const pctDone = o.buff ? Math.max(0, left / span) : Math.min(1, Math.max(0, 1 - left / span));
+    el.querySelector('.fill').style.width = (pctDone * 100).toFixed(2) + '%';
+    if (box.lastElementChild !== el) box.appendChild(el); // Reihenfolge halten
+  }
+  for (const [id, el] of tmNodes) if (!seen.has(id)) { tmNodes.delete(id); el.classList.add('leave'); setTimeout(() => el.remove(), 500); }
+}
+setInterval(tickTimers, 250);
+
 // ---------- Status vom Spiel / Client ----------
 function setStatus(on, text) { $('status').classList.toggle('on', on); $('statusText').textContent = text; }
 function onGame(m) {
   const prev = game.state; game = m;
+  document.body.classList.toggle('ingame', m.state === 'ingame');
   if (m.state === 'ingame') {
+    sync = { gameTime: m.gameTime || 0, at: performance.now(), events: m.events || [], team: m.team };
     setStatus(true, 'Im Spiel');
     select(m.champion, POS_MAP[m.position]);
     if (prev !== 'ingame') setMode('hud'); else if (mode === 'hud') renderHud();
@@ -462,7 +561,12 @@ function onGame(m) {
   }
 }
 function setMode(m) { window.overlay.setMode(m); }
-window.overlay.onMode((m) => { mode = m; document.body.classList.toggle('m-hud', m === 'hud'); render(); });
+window.overlay.onMode((m) => {
+  mode = m; document.body.classList.toggle('m-hud', m === 'hud');
+  // Timer im Panel unter den Tabs, im HUD unten
+  if (m === 'hud') $('hud').after($('timers')); else $('main').before($('timers'));
+  render();
+});
 
 // ---------- Suche ----------
 let hits = [], hi = 0;
