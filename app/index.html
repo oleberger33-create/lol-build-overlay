@@ -240,7 +240,7 @@
 const DD = 'https://ddragon.leagueoflegends.com';
 const LANG = 'de_DE';
 const ROLE_DE = { top: 'Top', jungle: 'Jungle', mid: 'Mid', adc: 'ADC', support: 'Support' };
-const POS_MAP = { TOP: 'top', JUNGLE: 'jungle', MIDDLE: 'mid', BOTTOM: 'adc', UTILITY: 'support', top: 'top', jungle: 'jungle', middle: 'mid', bottom: 'adc', utility: 'support' };
+const POS_MAP = { TOP: 'top', JUNGLE: 'jungle', MIDDLE: 'mid', BOTTOM: 'adc', UTILITY: 'support', MID: 'mid', ADC: 'adc', SUPPORT: 'support', top: 'top', jungle: 'jungle', middle: 'mid', bottom: 'adc', utility: 'support' };
 const DIFF_DE = { Easy: 'leicht', Average: 'mittel', Hard: 'schwer', Severe: 'sehr schwer' };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -384,6 +384,33 @@ function banSuggestions(me, role, banned, taken) {
     .forEach((x) => out.push({ id: x[0], why: `Stark als ${ROLE_DE[role]}: ${num(x[1])} % Siegrate`, sub: `${num(x[2])} % Pickrate · ${num(x[3])} % Bannrate` }));
   return out;
 }
+// Pick-Vorschläge: welcher Champ deiner Rolle gewinnt am häufigsten gegen deinen Lane-Gegner (op.gg-Matchups)
+const roleShare = (id, role) => { const p = (builds.champions[id]?.positions || []).find((x) => POS_MAP[x.name] === role); return p ? parseFloat(p.percentage) || 0 : 0; };
+function laneFoe(foes, role) {
+  let best = null, share = 0;
+  for (const id of foes) { const sh = roleShare(id, role); if (sh > share) { share = sh; best = id; } }
+  return share >= 30 ? best : null;
+}
+function pickSuggestions(role, foes, banned, taken) {
+  const foe = laneFoe(foes, role), out = [];
+  if (foe) {
+    const cands = [];
+    for (const [k, l] of Object.entries(builds.counters || {})) {
+      const [c, r] = k.split('|'); if (r !== role || banned.has(c) || taken.has(c)) continue;
+      const x = l.find((y) => y[0] === foe); if (x) cands.push({ id: c, games: x[1], wr: x[2] });
+    }
+    let pool = cands.filter((x) => x.games >= 1000);
+    if (pool.length < 5) pool = cands.filter((x) => x.games >= 300);
+    pool.sort((a, b) => b.wr - a.wr).slice(0, 5)
+      .forEach((x) => out.push({ id: x.id, why: `Gewinnt ${num(x.wr)} % gegen ${cName(foe)}`, sub: `${num(x.games, 0)} Spiele in dieser Lane`, good: x.wr >= 50 }));
+    return { foe, list: out };
+  }
+  (builds.tiers?.[role] || []).filter((x) => !banned.has(x[0]) && !taken.has(x[0]) && x[2] >= 1)
+    .sort((a, b) => b[1] - a[1]).slice(0, 5)
+    .forEach((x) => out.push({ id: x[0], why: `Stark als ${ROLE_DE[role]}: ${num(x[1])} % Siegrate`, sub: `${num(x[2])} % Pickrate`, good: true }));
+  return { foe: null, list: out };
+}
+
 function renderSelect() {
   if (game.state !== 'champselect') return `<p class="note">Startet automatisch, sobald du in der Champ-Auswahl bist. Dann siehst du hier beide Teams und Bann-Vorschläge für deine Lane.</p>`;
   const role = POS_MAP[game.position] || cur.role || 'support';
@@ -392,6 +419,18 @@ function renderSelect() {
   const mates = game.myTeam || [], foes = game.theirTeam || [];
   const taken = new Set([...mates.flatMap((p) => [idOf(p.championId), idOf(p.intent)]), ...foes.map((p) => idOf(p.championId))].filter(Boolean));
   const sugg = banSuggestions(me, role, banned, taken);
+  const foeIds = foes.map((p) => idOf(p.championId)).filter(Boolean);
+  const takenForPick = new Set([...mates.filter((p) => !p.me).flatMap((p) => [idOf(p.championId), idOf(p.intent)]), ...foeIds].filter(Boolean));
+  const picks = pickSuggestions(role, foeIds, banned, takenForPick);
+  const pickBlk = `<div class="blk"><h3>Pick-Vorschläge<span>${picks.foe ? `gegen ${esc(cName(picks.foe))} · ${ROLE_DE[role]}` : `${ROLE_DE[role]} · noch kein Lane-Gegner`}</span></h3>
+      ${picks.list.map((x, i) => `<div class="ban" data-open="${x.id}" title="Build anzeigen"><img src="${champImg(x.id)}" alt=""><div><div class="t">${esc(cName(x.id))}</div><div class="w ${x.good ? 'wr-good' : ''}">${esc(x.why)}</div><div class="x">${esc(x.sub)}</div></div><span class="n">${i + 1}</span></div>`).join('') || '<p class="note">Keine Daten für diese Rolle.</p>'}
+      ${!picks.foe ? '<p class="note" style="margin-top:6px">Sobald dein Lane-Gegner gewählt ist, kommen Konter gegen ihn.</p>' : ''}
+    </div>`;
+  const banBlk = `<div class="blk"><h3>Bann-Vorschläge<span>${me ? `für ${esc(cName(me))} · ${ROLE_DE[role]}` : `für ${ROLE_DE[role]}`}</span></h3>
+      ${sugg.map((x, i) => `<div class="ban" data-open="${x.id}"><img src="${champImg(x.id)}" alt=""><div><div class="t">${esc(cName(x.id))}</div><div class="w">${esc(x.why)}</div><div class="x">${esc(x.sub)}</div></div><span class="n">${i + 1}</span></div>`).join('') || '<p class="note">Keine Daten für diese Rolle.</p>'}
+      ${!me ? '<p class="note" style="margin-top:6px">Sobald du einen Champ anwählst, kommen Konter gegen genau diesen Champ dazu.</p>' : ''}
+    </div>`;
+  const banPhase = game.myTurn === 'ban' || (game.timerPhase === 'PLANNING') || (!foeIds.length && game.myTurn !== 'pick');
   const turn = game.myTurn === 'ban' ? '<div class="turn">Du bist mit Bannen dran</div>' : game.myTurn === 'pick' ? '<div class="turn">Du bist mit Wählen dran</div>' : '';
   const mateRow = (p) => {
     const id = idOf(p.championId), hov = !id && idOf(p.intent), c = id || hov;
@@ -407,10 +446,7 @@ function renderSelect() {
     return `<div class="slot"><img src="${champImg(id)}" alt=""><div class="nm2">${esc(cName(id))}<small>${v ? `dein ${esc(cName(me))}: <span class="${v.wr >= 50 ? 'wr-good' : 'wr-bad'}">${num(v.wr)} %</span>` : main ? 'meist ' + ROLE_DE[main] : ''}</small></div></div>`;
   };
   return `${turn}
-    <div class="blk"><h3>Bann-Vorschläge<span>${me ? `für ${esc(cName(me))} · ${ROLE_DE[role]}` : `für ${ROLE_DE[role]}`}</span></h3>
-      ${sugg.map((x, i) => `<div class="ban" data-pick="${x.id}"><img src="${champImg(x.id)}" alt=""><div><div class="t">${esc(cName(x.id))}</div><div class="w">${esc(x.why)}</div><div class="x">${esc(x.sub)}</div></div><span class="n">${i + 1}</span></div>`).join('') || '<p class="note">Keine Daten für diese Rolle.</p>'}
-      ${!me ? '<p class="note" style="margin-top:6px">Sobald du einen Champ anwählst, kommen Konter gegen genau diesen Champ dazu.</p>' : ''}
-    </div>
+    ${banPhase ? banBlk + pickBlk : pickBlk + banBlk}
     <div class="blk"><h3>Teams</h3><div class="teams"><div>${mates.map(mateRow).join('')}</div><div>${foes.map(foeRow).join('')}</div></div></div>
     ${banned.size ? `<div class="blk"><h3>Gebannt</h3><div class="bans-row">${[...banned].map((id) => `<img src="${champImg(id)}" title="${esc(cName(id))}" alt="">`).join('')}</div></div>` : ''}
     <p class="note">Daten: op.gg Matchups und Bannraten (Emerald+, Patch ${esc(builds.patch || '')})</p>`;
@@ -553,7 +589,7 @@ function onGame(m) {
     setStatus(true, 'Champ-Auswahl');
     if (prev !== 'champselect') { tab = 'select'; setMode('panel'); }
     const id = dd?.byKey?.[m.championId];
-    if (id) select(id, POS_MAP[m.position]);
+    if (id && id !== lastCsChamp) { lastCsChamp = id; select(id, POS_MAP[m.position]); }
     if (mode === 'panel') renderMain();
   } else {
     setStatus(m.state === 'client', m.state === 'client' ? 'Client offen' : 'Kein Client');
@@ -594,6 +630,7 @@ $('tabs').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) { 
 let toastT;
 function toast(msg, ok) { const t = $('toast'); t.textContent = msg; t.className = `toast show ${ok ? 'ok' : 'bad'}`; clearTimeout(toastT); toastT = setTimeout(() => (t.className = 'toast'), 2600); }
 $('main').onclick = async (e) => {
+  const op = e.target.closest('[data-open]'); if (op) { select(op.dataset.open); tab = 'build'; return renderMain(); }
   const a = e.target.closest('[data-url]'); if (a) return window.overlay.openUrl(a.dataset.url);
   const f = e.target.closest('[data-f]'); if (f) { flashKey = f.dataset.f; localStorage.setItem('flashKey', flashKey); return renderMain(); }
   if (e.target.id === 'impRunes') { const r = await window.overlay.importRunes(runePage(role())); toast(r.msg, r.ok); }
@@ -614,7 +651,7 @@ $('alpha').oninput = (e) => { document.documentElement.style.setProperty('--alph
 window.overlay.onToggleMode(() => setMode(mode === 'hud' ? 'panel' : 'hud'));
 window.overlay.onNav((d) => { const c = builds.champions[cur.champ]; if (!c) return; const rs = Object.keys(c.roles); cur.role = rs[(rs.indexOf(cur.role) + d + rs.length) % rs.length]; render(); });
 window.overlay.onClickThrough((on) => { document.body.classList.toggle('ct', on); $('ct').classList.toggle('on', on); });
-let ready = false, pending = null;
+let ready = false, pending = null, lastCsChamp = null;
 // ---------- Updates ----------
 window.overlay.onUpdate((u) => {
   const el = $('upd');
