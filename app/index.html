@@ -100,6 +100,25 @@
   .combo .s { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; }
   .combo .d { color: var(--muted); font-size: 11.5px; margin-top: 4px; }
   .note { color: var(--muted); font-size: 12px; }
+  .turn { border: 1px solid var(--gold); background: rgba(201,164,92,.14); color: var(--gold-pale); border-radius: 7px; padding: 6px 10px; margin-bottom: 10px; font-size: 12.5px; }
+  .ban { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid rgba(42,58,82,.6); cursor: pointer; }
+  .ban:last-child { border-bottom: 0; }
+  .ban img { width: 38px; height: 38px; border-radius: 6px; border: 1px solid var(--line); }
+  .ban .t { font-size: 13px; color: var(--gold-pale); }
+  .ban .w { font-size: 11.5px; color: var(--text); }
+  .ban .x { font-size: 10.5px; color: var(--muted); }
+  .ban .n { margin-left: auto; font-size: 18px; font-weight: 700; font-stretch: condensed; color: var(--muted); }
+  .teams { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .slot { display: flex; align-items: center; gap: 7px; padding: 3px 0; min-height: 34px; }
+  .slot img { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line); }
+  .slot img.hov { opacity: .45; border-style: dashed; }
+  .slot .e { width: 30px; height: 30px; border-radius: 50%; border: 1px dashed var(--line); flex: none; }
+  .slot .nm2 { font-size: 12px; line-height: 1.15; }
+  .slot .nm2 small { display: block; color: var(--muted); font-size: 10.5px; }
+  .slot.me .nm2 { color: var(--gold-pale); }
+  .bans-row { display: flex; gap: 4px; flex-wrap: wrap; }
+  .bans-row img { width: 22px; height: 22px; border-radius: 4px; filter: grayscale(1); opacity: .6; }
+  .wr-good { color: var(--ok); } .wr-bad { color: var(--bad); }
   a { color: var(--gold); text-decoration: underline; cursor: pointer; }
 
   .actions { display: flex; gap: 8px; margin: 4px 0 10px; }
@@ -175,6 +194,7 @@
   </div>
   <div class="upd" id="upd"></div>
   <div class="tabs panelOnly" id="tabs">
+    <button data-tab="select">Champ-Auswahl</button>
     <button data-tab="build" class="on">Build</button>
     <button data-tab="runes">Runen</button>
     <button data-tab="combos">Combos</button>
@@ -318,10 +338,64 @@ function renderCombos() {
   return c.list.map((x) => `<div class="combo"><div class="t"><span>${esc(x.name)}</span><small>${esc(DIFF_DE[x.diff] || x.diff)}</small></div>
     <div class="s">${x.seq.map(key).join(chevron)}</div>${x.desc ? `<div class="d">${esc(x.desc)}</div>` : ''}</div>`).join('') + `<p class="note">Quelle: Mobalytics · ${link}</p>`;
 }
+// ---------- Champ-Auswahl: Teams + Bann-Vorschläge ----------
+const idOf = (n) => (n ? dd?.byKey?.[n] : null);
+const champImg = (id) => `${DD}/cdn/${ver()}/img/champion/${id}.png`;
+function myWrVs(me, role, enemy) {
+  const l = builds.counters?.[`${me}|${role}`]; const x = l && l.find((y) => y[0] === enemy);
+  return x ? { wr: x[2], games: x[1] } : null;
+}
+function banSuggestions(me, role, banned, taken) {
+  const out = [];
+  const list = me && builds.counters?.[`${me}|${role}`];
+  if (list) {
+    const total = list.reduce((a, x) => a + x[1], 0), min = Math.max(300, total * 0.01);
+    list.filter((x) => x[1] >= min && x[2] < 50 && !banned.has(x[0]) && !taken.has(x[0]))
+      .sort((a, b) => a[2] - b[2]).slice(0, 3)
+      .forEach((x) => out.push({ id: x[0], why: `Dein ${cName(me)} gewinnt nur ${num(x[2])} % gegen ${cName(x[0])}`, sub: `${num(x[1], 0)} Spiele in dieser Lane` }));
+  }
+  // danach: stärkste Champs der Lane (hohe Siegrate bei mind. 1 % Pickrate), laut op.gg-Tierliste
+  const free = (builds.tiers?.[role] || []).filter((x) => !banned.has(x[0]) && !taken.has(x[0]) && !out.some((o) => o.id === x[0]));
+  free.filter((x) => x[1] >= 50.5 && x[2] >= 1).sort((a, b) => b[1] - a[1]).slice(0, 5 - out.length)
+    .forEach((x) => out.push({ id: x[0], why: `Stark als ${ROLE_DE[role]}: ${num(x[1])} % Siegrate`, sub: `${num(x[2])} % Pickrate · ${num(x[3])} % Bannrate` }));
+  return out;
+}
+function renderSelect() {
+  if (game.state !== 'champselect') return `<p class="note">Startet automatisch, sobald du in der Champ-Auswahl bist. Dann siehst du hier beide Teams und Bann-Vorschläge für deine Lane.</p>`;
+  const role = POS_MAP[game.position] || cur.role || 'support';
+  const me = idOf(game.championId);
+  const banned = new Set((game.bans || []).map(idOf).filter(Boolean));
+  const mates = game.myTeam || [], foes = game.theirTeam || [];
+  const taken = new Set([...mates.flatMap((p) => [idOf(p.championId), idOf(p.intent)]), ...foes.map((p) => idOf(p.championId))].filter(Boolean));
+  const sugg = banSuggestions(me, role, banned, taken);
+  const turn = game.myTurn === 'ban' ? '<div class="turn">Du bist mit Bannen dran</div>' : game.myTurn === 'pick' ? '<div class="turn">Du bist mit Wählen dran</div>' : '';
+  const mateRow = (p) => {
+    const id = idOf(p.championId), hov = !id && idOf(p.intent), c = id || hov;
+    const r = ROLE_DE[POS_MAP[p.position]] || '';
+    return `<div class="slot ${p.me ? 'me' : ''}">${c ? `<img class="${hov ? 'hov' : ''}" src="${champImg(c)}" alt="">` : '<span class="e"></span>'}
+      <div class="nm2">${c ? esc(cName(c)) : 'wählt …'}<small>${p.me ? 'Du' : ''}${p.me && r ? ' · ' : ''}${r}${hov ? ' · überlegt' : ''}</small></div></div>`;
+  };
+  const foeRow = (p) => {
+    const id = idOf(p.championId);
+    if (!id) return '<div class="slot"><span class="e"></span><div class="nm2 note">noch offen</div></div>';
+    const v = me && myWrVs(me, role, id);
+    const main = builds.champions[id]?.main;
+    return `<div class="slot"><img src="${champImg(id)}" alt=""><div class="nm2">${esc(cName(id))}<small>${v ? `dein ${esc(cName(me))}: <span class="${v.wr >= 50 ? 'wr-good' : 'wr-bad'}">${num(v.wr)} %</span>` : main ? 'meist ' + ROLE_DE[main] : ''}</small></div></div>`;
+  };
+  return `${turn}
+    <div class="blk"><h3>Bann-Vorschläge<span>${me ? `für ${esc(cName(me))} · ${ROLE_DE[role]}` : `für ${ROLE_DE[role]}`}</span></h3>
+      ${sugg.map((x, i) => `<div class="ban" data-pick="${x.id}"><img src="${champImg(x.id)}" alt=""><div><div class="t">${esc(cName(x.id))}</div><div class="w">${esc(x.why)}</div><div class="x">${esc(x.sub)}</div></div><span class="n">${i + 1}</span></div>`).join('') || '<p class="note">Keine Daten für diese Rolle.</p>'}
+      ${!me ? '<p class="note" style="margin-top:6px">Sobald du einen Champ anwählst, kommen Konter gegen genau diesen Champ dazu.</p>' : ''}
+    </div>
+    <div class="blk"><h3>Teams</h3><div class="teams"><div>${mates.map(mateRow).join('')}</div><div>${foes.map(foeRow).join('')}</div></div></div>
+    ${banned.size ? `<div class="blk"><h3>Gebannt</h3><div class="bans-row">${[...banned].map((id) => `<img src="${champImg(id)}" title="${esc(cName(id))}" alt="">`).join('')}</div></div>` : ''}
+    <p class="note">Daten: op.gg Matchups und Bannraten (Emerald+, Patch ${esc(builds.patch || '')})</p>`;
+}
+
 function renderMain() {
   const b = role();
-  if (!b) { $('main').innerHTML = `<p class="note">${esc(builds.error || 'Champion wählen.')}</p>`; return; }
-  $('main').innerHTML = tab === 'build' ? renderBuild(b) : tab === 'runes' ? renderRunes(b) : renderCombos();
+  if (!b && tab !== 'select') { $('main').innerHTML = `<p class="note">${esc(builds.error || 'Champion wählen.')}</p>`; return; }
+  $('main').innerHTML = tab === 'select' ? renderSelect() : tab === 'build' ? renderBuild(b) : tab === 'runes' ? renderRunes(b) : renderCombos();
   [...$('tabs').children].forEach((t) => t.classList.toggle('on', t.dataset.tab === tab));
 }
 
@@ -378,10 +452,10 @@ function onGame(m) {
     if (prev !== 'ingame') setMode('hud'); else if (mode === 'hud') renderHud();
   } else if (m.state === 'champselect') {
     setStatus(true, 'Champ-Auswahl');
-    if (prev !== 'champselect') setMode('panel');
+    if (prev !== 'champselect') { tab = 'select'; setMode('panel'); }
     const id = dd?.byKey?.[m.championId];
     if (id) select(id, POS_MAP[m.position]);
-    if (tab === 'runes') renderMain();
+    if (mode === 'panel') renderMain();
   } else {
     setStatus(m.state === 'client', m.state === 'client' ? 'Client offen' : 'Kein Client');
     if (prev === 'ingame') setMode('panel');

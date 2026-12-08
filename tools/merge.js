@@ -18,7 +18,7 @@ for (const f of ['combos.jsonl', 'combos2.jsonl']) {
 }
 const out = {
   patch: '26.23',
-  dataVersion: '2026-12-07.2',
+  dataVersion: '2026-12-08.1',
   ddragon: b.ddragon,
   generated: new Date().toISOString().slice(0, 10),
   source: 'Builds/Runen: op.gg (Ranked Solo/Duo, Emerald+, Patch 26.23, abgerufen 07.12.2026) · Combos: mobalytics.gg',
@@ -33,6 +33,19 @@ for (const [id, c] of Object.entries(b.champions)) {
   const slug = id.toLowerCase();
   out.champions[id] = { name: c.name, main: c.main, positions: c.positions, roles: c.roles, combos: combos[slug] || { slug } };
   nB++; if (combos[slug]) nC++;
+}
+// Matchups + Tierlisten (op.gg-Keys -> Data-Dragon-IDs)
+if (fs.existsSync('/home/claude/scrape/counters.json')) {
+  const cnt = JSON.parse(fs.readFileSync('/home/claude/scrape/counters.json', 'utf8'));
+  const bySlug = {};
+  for (const [id, c] of Object.entries(b.champions)) { bySlug[c.slug] = id; bySlug[id.toLowerCase()] = id; }
+  const miss = new Set();
+  const map = (k) => { const id = bySlug[k]; if (!id) miss.add(k); return id; };
+  out.counters = {};
+  for (const [k, list] of Object.entries(cnt.counters)) out.counters[k] = list.map((x) => [map(x[0]), x[1], x[2]]).filter((x) => x[0]);
+  out.tiers = {};
+  for (const [r, list] of Object.entries(cnt.tiers)) out.tiers[r] = list.map((x) => [map(x[0]), x[1], x[2], x[3]]).filter((x) => x[0]);
+  console.log('counters', Object.keys(out.counters).length, 'tiers', Object.keys(out.tiers).join(','), 'unmapped', [...miss].join(','));
 }
 fs.writeFileSync('/home/claude/lol-support-overlay/builds.json', JSON.stringify(out));
 console.log('champs', nB, 'with combos', nC, 'size', fs.statSync('/home/claude/lol-support-overlay/builds.json').size);

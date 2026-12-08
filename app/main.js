@@ -140,7 +140,7 @@ async function poll() {
   if (live) msg = { state: 'ingame', ...live };
   else {
     const s = await lcu.state();
-    if (s.client && s.phase === 'ChampSelect') msg = { state: 'champselect', championId: s.championId, position: s.position };
+    if (s.client && s.phase === 'ChampSelect') msg = { ...s, state: 'champselect' };
     else msg = { state: s.client ? 'client' : 'offline', phase: s.phase };
   }
   const key = JSON.stringify(msg);

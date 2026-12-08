@@ -79,8 +79,18 @@ async function state() {
   if (ph.data === 'ChampSelect') {
     const s = await request('GET', '/lol-champ-select/v1/session');
     if (s.ok && s.data) {
-      const me = (s.data.myTeam || []).find((p) => p.cellId === s.data.localPlayerCellId);
+      const d = s.data;
+      const me = (d.myTeam || []).find((p) => p.cellId === d.localPlayerCellId);
       if (me) { out.championId = me.championId || me.championPickIntent || 0; out.position = me.assignedPosition || ''; }
+      // Teams, Banns und Phase für die Bann-Empfehlung
+      out.myTeam = (d.myTeam || []).map((p) => ({ cellId: p.cellId, me: p.cellId === d.localPlayerCellId, championId: p.championId || 0, intent: p.championPickIntent || 0, position: p.assignedPosition || '' }));
+      out.theirTeam = (d.theirTeam || []).map((p) => ({ championId: p.championId || 0, position: p.assignedPosition || '' }));
+      const acts = (d.actions || []).flat();
+      out.bans = [...new Set([...(d.bans?.myTeamBans || []), ...(d.bans?.theirTeamBans || []),
+        ...acts.filter((a) => a.type === 'ban' && a.completed).map((a) => a.championId)].filter((x) => x > 0))];
+      const mine = acts.find((a) => a.actorCellId === d.localPlayerCellId && a.isInProgress);
+      out.myTurn = mine ? mine.type : '';
+      out.timerPhase = d.timer?.phase || '';
     }
   }
   return out;
